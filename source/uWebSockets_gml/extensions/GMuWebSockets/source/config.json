@@ -1,0 +1,47 @@
+{
+  "$schema": "./extgen.schema.json",
+  "input": "spec.gmidl",
+  "root": "./",
+  "profile": "Full",
+  "gamemaker": {
+    "wrappers": {
+      "outputFile": "../../../scripts/GMuWebSockets_API/GMuWebSockets_API.gml"
+    },
+    "runtime": {
+      "outputFile": "../../../scripts/ExtensionCore_api/ExtensionCore_api.gml"
+    },
+    "extension": {
+      "mode": "patch",
+      "outputFile": "../../../extensions/GMuWebSockets/GMuWebSockets.yy"
+    },
+    "injectors": {}
+  },
+  "targets": {
+    "sourceFolder": "./native",
+    "sourceFile": "{0}_native",
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "android": {
+      "mode": "jni"
+    },
+    "ios": {
+      "mode": "native"
+    }
+  },
+  "extras": {
+    "docs": {
+      "outputFile": "../../../../../docs/extgen_docs.js"
+    }
+  },
+  "build": {
+    "emitCmake": true,
+    "cmake": {
+      "cppStandard": 20,
+      "cppExtensions": false,
+      "strictWarnings": true,
+      "useThirdParty": true,
+      "emitPresets": true
+    }
+  }
+}

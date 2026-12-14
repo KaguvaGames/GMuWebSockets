@@ -1,0 +1,387 @@
+[gml_api]
+module GMuWebSockets;
+// GMuWebSockets: WebSocket servers and clients, pub/sub topics and an HTTP server, powered by
+// uNetworking's uWebSockets + uSockets (Apache 2.0).
+//
+// The network runs on its own thread (one event loop for every server and client). It starts by itself on the first
+// call that needs it and stops at game end (or uws_shutdown()).
+// Events (a connection opens, a message arrives, a connection closes, an HTTP request arrives) reach GML through the
+// callbacks you pass. They are queued and called on the next frame, on the game's thread, in the order they happened.
+//
+// Handles: servers, connections, messages and HTTP requests are integers > 0. Functions that create something
+// return the handle or a negative UwsError; functions that change something return a UwsError (Ok = 0).
+// Plain WebSockets only (ws://, http://): there is no TLS. Put a TLS proxy in front of a public server (nginx,
+// Caddy, a cloud load balancer, Kubernetes ingress), which is how dedicated servers usually run anyway.
+// Off-platform (HTML5) every call returns undefined and does nothing.
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+enum UwsError : int32
+{
+    Ok = 0,
+    InvalidArgument = -1,
+    InvalidHandle = -2,
+    ListenFailed = -3,
+    NotConnected = -4,
+    Unsupported = -5,
+    TooLarge = -6,
+    ShutDown = -7,
+    Timeout = -8
+}
+
+// What a connection is
+[global, bind = typed_gml]
+enum UwsConnectionKind : int32
+{
+    None = 0,     // not a valid handle
+    Server = 1,   // a client that connected to one of your servers
+    Client = 2    // a connection you opened with uws_client_connect
+}
+
+// State of a connection
+[global, bind = typed_gml]
+enum UwsConnectionState : int32
+{
+    Closed = 0,       // also: not a valid handle
+    Connecting = 1,   // client: resolving, connecting or waiting for the handshake
+    Open = 2,
+    Closing = 3       // uws_close was called; waiting for the other side
+}
+
+// Standard close codes (any 1000..4999 can be used; 4000..4999 are free for your game)
+[global, bind = typed_gml]
+enum UwsCloseCode : int32
+{
+    Normal = 1000,
+    GoingAway = 1001,          // the server is closing or the client leaves
+    ProtocolError = 1002,
+    UnsupportedData = 1003,
+    NoStatus = 1005,           // the other side closed without a code
+    Abnormal = 1006,           // the connection dropped (or a client never connected) without a close frame
+    InvalidPayload = 1007,
+    PolicyViolation = 1008,
+    MessageTooBig = 1009,      // a message was over max_payload (the side that refused it reports this)
+    InternalError = 1011
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Settings structs (every field is optional)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// uws_server_listen(settings, ...) and uws_http_listen(settings, ...)
+[global]
+class `[[UwsServerSettings]]` prototype Object
+{
+    // TCP port. 0 = any free port (read it with uws_server_get_port). Default 0
+    [field, type_hint = `int32?`]
+    property port : gmval { get; set; }
+    // Address to listen on: "" or "0.0.0.0" (default: every interface, IPv4 and IPv6), "127.0.0.1" (this machine only)
+    [field, type_hint = `string?`]
+    property host : gmval { get; set; }
+    // URL pattern that accepts WebSocket upgrades ("/*" = every path, the default; "/ws" = only /ws)
+    [field, type_hint = `string?`]
+    property path : gmval { get; set; }
+    // Largest message accepted, in bytes. A bigger one drops the connection: on_close gets MessageTooBig here, the
+    // client just sees the connection drop (Abnormal). Default 1048576 (1 MB)
+    [field, type_hint = `int32?`]
+    property max_payload : gmval { get; set; }
+    // Seconds without traffic before a connection is closed (the server pings first, see send_pings). 0 = never.
+    // Otherwise 8..960. Default 120
+    [field, type_hint = `int32?`]
+    property idle_timeout : gmval { get; set; }
+    // Bytes that may wait unsent per connection (a slow or stalled client). Default 4194304 (4 MB)
+    [field, type_hint = `int32?`]
+    property max_backpressure : gmval { get; set; }
+    // true (default): a connection over max_backpressure is closed. false: new messages to it are dropped
+    [field, type_hint = `bool?`]
+    property close_on_backpressure_limit : gmval { get; set; }
+    // true (default): ping idle connections so idle_timeout only closes dead ones
+    [field, type_hint = `bool?`]
+    property send_pings : gmval { get; set; }
+    // HTTP requests: largest body accepted, in bytes (bigger: 413). Default 1048576 (1 MB)
+    [field, type_hint = `int32?`]
+    property max_body : gmval { get; set; }
+    // HTTP requests: seconds GML has to answer before the server sends 503 by itself. Default 30
+    [field, type_hint = `int32?`]
+    property request_timeout : gmval { get; set; }
+}
+
+// uws_client_connect(url, settings, ...)
+[global]
+class `[[UwsClientSettings]]` prototype Object
+{
+    // Largest message accepted, in bytes. A bigger one closes the connection with MessageTooBig. Default 1048576 (1 MB)
+    [field, type_hint = `int32?`]
+    property max_payload : gmval { get; set; }
+    // Seconds to resolve, connect and finish the handshake. Default 10
+    [field, type_hint = `int32?`]
+    property connect_timeout : gmval { get; set; }
+    // Sec-WebSocket-Protocol to ask for ("" = none, the default)
+    [field, type_hint = `string?`]
+    property protocol : gmval { get; set; }
+    // Extra handshake headers, one "Name: value" per line. Default ""
+    [field, type_hint = `string?`]
+    property headers : gmval { get; set; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Event structs (what callbacks receive)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// on_open(event)
+[global]
+class `[[UwsOpenEvent]]` prototype Object
+{
+    // The new connection
+    [field] property connection : int32 { get; set; }
+    // The server it came in on (0 for a client connection)
+    [field] property server : int32 { get; set; }
+    // Remote IP address ("127.0.0.1", "::1"; IPv4-mapped IPv6 addresses are given as plain IPv4)
+    [field] property address : string { get; set; }
+    // Path of the upgrade request ("/ws"), and its query string without "?" ("room=4&name=bob")
+    [field] property url : string { get; set; }
+    [field] property query : string { get; set; }
+    // Sec-WebSocket-Protocol agreed ("" = none)
+    [field] property protocol : string { get; set; }
+    // Every request header (server) or response header (client), one "name: value" per line, names in lower case
+    [field] property headers : string { get; set; }
+}
+
+// on_message(event)
+[global]
+class `[[UwsMessageEvent]]` prototype Object
+{
+    [field] property connection : int32 { get; set; }
+    // The server it came in on (0 for a client connection)
+    [field] property server : int32 { get; set; }
+    // false: a text message (in `text`). true: binary data, read it with uws_message_read(event.message, buffer, offset)
+    [field] property binary : bool { get; set; }
+    // Size in bytes
+    [field] property size : int32 { get; set; }
+    // The message when it is text ("" for binary messages)
+    [field] property text : string { get; set; }
+    // Binary messages: handle for uws_message_read (0 for text). Read it in the callback: an unread payload is
+    // dropped after 10 seconds
+    [field] property message : int32 { get; set; }
+}
+
+// on_close(event): called exactly once per connection, also when a client never managed to connect
+[global]
+class `[[UwsCloseEvent]]` prototype Object
+{
+    [field] property connection : int32 { get; set; }
+    // The server it came in on (0 for a client connection)
+    [field] property server : int32 { get; set; }
+    // A UwsCloseCode (or the other side's own code). Abnormal (1006) = dropped / never connected
+    [field] property code : int32 { get; set; }
+    // The other side's reason, or what went wrong ("connection refused", "handshake failed: 404"...)
+    [field] property reason : string { get; set; }
+    // true when the connection had opened (on_open was called)
+    [field] property was_open : bool { get; set; }
+}
+
+// on_request(request): an HTTP request. Answer it with uws_http_respond (in the callback or later)
+[global]
+class `[[UwsHttpRequest]]` prototype Object
+{
+    // Handle for uws_http_respond / uws_http_read_body / uws_http_get_header
+    [field] property request : int32 { get; set; }
+    [field] property server : int32 { get; set; }
+    // "GET", "POST", "PUT", "DELETE"...
+    [field] property method : string { get; set; }
+    // Path ("/api/status") and query string without "?" ("a=1&b=2")
+    [field] property url : string { get; set; }
+    [field] property query : string { get; set; }
+    // Every header, one "name: value" per line, names in lower case
+    [field] property headers : string { get; set; }
+    // The body as text ("" if it holds a 0 byte: use uws_http_read_body for binary bodies)
+    [field] property body : string { get; set; }
+    [field] property body_size : int32 { get; set; }
+    [field] property address : string { get; set; }
+}
+
+[global]
+class `[[UwsStats]]` prototype Object
+{
+    // Servers listening now
+    [field] property servers : int32 { get; set; }
+    // Open connections: on your servers, and clients you opened
+    [field] property server_connections : int32 { get; set; }
+    [field] property client_connections : int32 { get; set; }
+    // Totals since start
+    [field] property messages_in : real { get; set; }
+    [field] property messages_out : real { get; set; }
+    [field] property bytes_in : real { get; set; }
+    [field] property bytes_out : real { get; set; }
+    [field] property http_requests : real { get; set; }
+    // Binary payloads waiting for uws_message_read, and HTTP requests waiting for uws_http_respond
+    [field] property pending_messages : int32 { get; set; }
+    [field] property pending_requests : int32 { get; set; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// General
+// ---------------------------------------------------------------------------------------------------------------------
+
+// "GMuWebSockets x.y.z (uWebSockets a.b.c, uSockets d.e.f)"
+[global, bind = typed_gml]
+function uws_get_version() : string;
+
+// The last error as text ("" when the last call worked)
+[global, bind = typed_gml]
+function uws_last_error() : string;
+
+// Closes every server and connection (their on_close callbacks are not called) and stops the network thread.
+// Called by itself at game end; the next uws_* call starts the thread again
+[global, finish_fn, bind = typed_gml]
+function uws_shutdown() : unit;
+
+[global, bind = typed_gml, type_hint = `UwsStats`]
+function uws_get_stats() : gmval;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// WebSocket server
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Starts a WebSocket server (settings: UwsServerSettings or undefined). Returns the server handle once it listens, or
+// a negative UwsError (ListenFailed: the port is taken). Callbacks get UwsOpenEvent / UwsMessageEvent / UwsCloseEvent
+[global, bind = typed_gml]
+function uws_server_listen([type_hint = `UwsServerSettings?`] settings : gmval, on_open : func, on_message : func, on_close : func) : int32;
+
+// Starts a server that only answers HTTP (no WebSocket upgrades). on_request gets a UwsHttpRequest
+[global, bind = typed_gml]
+function uws_http_listen([type_hint = `UwsServerSettings?`] settings : gmval, on_request : func) : int32;
+
+// Also answer plain HTTP requests on a WebSocket server (same port: health checks, a small REST API beside /ws).
+// Without it, a plain request to a WebSocket server gets 426 Upgrade Required
+[global, bind = typed_gml]
+function uws_server_on_request(server : int32, on_request : func) : int32;
+
+// Stops listening and closes every connection of the server (on_close is called for each, code GoingAway)
+[global, bind = typed_gml]
+function uws_server_close(server : int32) : int32;
+
+// The port the server listens on (useful with port 0)
+[global, bind = typed_gml]
+function uws_server_get_port(server : int32) : int32;
+
+[global, bind = typed_gml]
+function uws_server_get_connection_count(server : int32) : int32;
+
+// Sends to every open connection of the server. binary: false = text message
+[global, bind = typed_gml]
+function uws_server_broadcast(server : int32, [type_hint = buffer] data, offset : int32, size : int32, binary : bool) : int32;
+
+[global, bind = typed_gml]
+function uws_server_broadcast_text(server : int32, text : string) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pub/sub topics (server connections)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Subscribes a server connection to a topic ("room/4", "chat"). A connection can be in many topics
+[global, bind = typed_gml]
+function uws_subscribe(connection : int32, topic : string) : int32;
+
+[global, bind = typed_gml]
+function uws_unsubscribe(connection : int32, topic : string) : int32;
+
+[global, bind = typed_gml]
+function uws_is_subscribed(connection : int32, topic : string) : bool;
+
+// Sends to every connection of the server subscribed to the topic
+[global, bind = typed_gml]
+function uws_server_publish(server : int32, topic : string, [type_hint = buffer] data, offset : int32, size : int32, binary : bool) : int32;
+
+[global, bind = typed_gml]
+function uws_server_publish_text(server : int32, topic : string, text : string) : int32;
+
+// Connections of the server subscribed to a topic right now
+[global, bind = typed_gml]
+function uws_server_get_subscriber_count(server : int32, topic : string) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// WebSocket client
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Connects to a WebSocket server: "ws://host:port/path?query". Returns the connection handle at once (state
+// Connecting); on_open is called when the handshake is done. If anything fails (bad URL, wss://, DNS, refused,
+// timeout, handshake), on_close is called with code Abnormal and the reason. settings: UwsClientSettings or undefined
+[global, bind = typed_gml]
+function uws_client_connect(url : string, [type_hint = `UwsClientSettings?`] settings : gmval, on_open : func, on_message : func, on_close : func) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Connections (server side and client side)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Sends a message. binary: false = text. Returns Ok, or an error (NotConnected, TooLarge...).
+// Sending is asynchronous: watch uws_get_buffered_amount for slow connections
+[global, bind = typed_gml]
+function uws_send(connection : int32, [type_hint = buffer] data, offset : int32, size : int32, binary : bool) : int32;
+
+[global, bind = typed_gml]
+function uws_send_text(connection : int32, text : string) : int32;
+
+// Sends a ping (the other side answers with a pong by itself)
+[global, bind = typed_gml]
+function uws_ping(connection : int32) : int32;
+
+// Closes gracefully with a code (1000 or 3000..4999) and a reason (up to 123 bytes). on_close follows
+[global, bind = typed_gml]
+function uws_close(connection : int32, code : int32, reason : string) : int32;
+
+// Drops the connection at once, without a close frame. on_close follows (code Abnormal)
+[global, bind = typed_gml]
+function uws_terminate(connection : int32) : int32;
+
+[global, bind = typed_gml, type_hint = `UwsConnectionState`]
+function uws_get_state(connection : int32) : gmval;
+
+[global, bind = typed_gml, type_hint = `UwsConnectionKind`]
+function uws_get_kind(connection : int32) : gmval;
+
+// The server a connection came in on (0 for client connections or an invalid handle)
+[global, bind = typed_gml]
+function uws_get_server(connection : int32) : int32;
+
+// Remote IP address
+[global, bind = typed_gml]
+function uws_get_address(connection : int32) : string;
+
+// Bytes queued and not sent yet (updated after every send)
+[global, bind = typed_gml]
+function uws_get_buffered_amount(connection : int32) : int32;
+
+// Copies a binary message (UwsMessageEvent.message) into a buffer at offset and frees it. Returns the bytes copied
+// or a negative UwsError (TooLarge: it does not fit in the buffer; the message is kept)
+[global, bind = typed_gml]
+function uws_message_read(message : int32, [type_hint = buffer] dest, offset : int32) : int32;
+
+// Frees a binary message without reading it
+[global, bind = typed_gml]
+function uws_message_free(message : int32) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// HTTP
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Answers a request. status: 200, 404... headers: extra headers, one "Name: value" per line ("" = none; the
+// Content-Length is added for you). Returns Ok, or InvalidHandle if the request was answered, timed out or the client
+// left (the answer is then dropped)
+[global, bind = typed_gml]
+function uws_http_respond(request : int32, status : int32, headers : string, body : string) : int32;
+
+// Same with a binary body from a buffer
+[global, bind = typed_gml]
+function uws_http_respond_buffer(request : int32, status : int32, headers : string, [type_hint = buffer] data, offset : int32, size : int32) : int32;
+
+// Copies the request body into a buffer at offset. Returns the bytes copied or a negative UwsError
+[global, bind = typed_gml]
+function uws_http_read_body(request : int32, [type_hint = buffer] dest, offset : int32) : int32;
+
+// One request header by name (any case). "" when missing
+[global, bind = typed_gml]
+function uws_http_get_header(request : int32, name : string) : string;

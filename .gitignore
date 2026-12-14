@@ -1,0 +1,10 @@
+# build trees
+source/uWebSockets_gml/extensions/uWebSockets/source/out/
+*.pdb
+*.lib
+*.exp
+.DS_Store
+xcuserdata/
+# GameMaker IDE / Igor output
+output/
+*.resource_order
