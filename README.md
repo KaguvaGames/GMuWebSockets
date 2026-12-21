@@ -159,6 +159,11 @@ Scripts used for verification: `tools/windowspc/` (build the DLL, build with Igo
 task on a Windows machine), `tools/mac/run_autotest.sh` (build the dylib, Igor mac build, run in the YoYo runner) and
 `tools/android/build_apk.ps1 -Config Autotest` (demo APK, signed with the debug key).
 
+## Support
+
+GMuWebSockets is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licenses
 
 - GMuWebSockets: free to use, also in games you sell. Your game's credits must say "Uses GMuWebSockets by Kaguva Games". See [LICENSE](LICENSE).
