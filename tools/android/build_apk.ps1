@@ -1,4 +1,4 @@
-param([string]$Out = "D:\gmuws_build\android", [string]$Config = "Default")
+param([string]$Out = "$env:TEMP\GMuWebSockets\android", [string]$Config = "Default", [string]$Product = "gmuwebsockets")
 # Builds the GMuWebSockets demo APK on this laptop, from a COPY of the project (never the repo folder).
 #   powershell -ExecutionPolicy Bypass -File tools\android\build_android.ps1 [-Config Autotest]
 # Output: <Out>\gmuwebsockets-<config>-debugkey-<yyyyMMdd-HHmm>-<commit>.apk, a release build signed with Android's
@@ -23,7 +23,10 @@ if (git -C $repo status --porcelain 2>$null) { $commit += "-dirty" }
 $src = "$Out\src_$stamp"
 New-Item -ItemType Directory -Force $src | Out-Null
 robocopy $project $src /E /XD third_party out /NFL /NDL /NJH /NJS /NP | Out-Null
-$pkg = "com.kaguva.uwebsockets"
+# App id com.kaguva.<Product> (test apps on real phones are com.kaguva.gm<name>); only the copy is changed
+$opt = "$src\options\android\options_android.yy"
+[IO.File]::WriteAllText($opt, ([IO.File]::ReadAllText($opt) -replace '"option_android_package_product":"[^"]*"', "`"option_android_package_product`":`"$Product`""))
+$pkg = "com.kaguva.$Product"
 
 $log = "$Out\igor_$stamp.log"
 Start-Process -WindowStyle Hidden "$env:ANDROID_HOME\platform-tools\adb.exe" "start-server"; Start-Sleep 3

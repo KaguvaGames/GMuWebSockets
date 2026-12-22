@@ -108,8 +108,8 @@ Things to know:
 | Windows x64 | `GMuWebSockets.dll` (libuv event loop) | Built and verified: demo autotest 79/79 on the Windows PC, runtime 2024.14.4.268, 2026-12-09 |
 | macOS (arm64 + x86_64) | `libGMuWebSockets.dylib` (kqueue) | Built and verified: demo autotest 79/79 on the Mac mini, 2026-12-09 |
 | Linux x64 | `libGMuWebSockets.so` (epoll), no OpenSSL dependency, needs glibc 2.34+ (Ubuntu 22.04 or newer) | Built in an Ubuntu 22.04 environment and verified: demo autotest 79/79 on Ubuntu 24.04 (three runs), 2026-12-11 |
-| Android (arm64-v8a, armeabi-v7a, x86_64) | `AndroidSource/libs/<abi>/libGMuWebSockets.so` (epoll), 16 KB page-aligned | Built with NDK r27c, 2026-12-09. arm64-v8a verified: demo autotest 79/79 on an Android 15 emulator, 2026-12-12. The other two ABIs and a real phone have not been run. |
-| iOS (device arm64, simulator arm64 + x86_64) | `iOSSourceFromMac/GMuWebSockets.xcframework` (static, kqueue) | Built with Xcode on the Mac, 2026-12-09. Not run on a device yet. |
+| Android (arm64-v8a, armeabi-v7a, x86_64) | `AndroidSource/libs/<abi>/libGMuWebSockets.so` (epoll), 16 KB page-aligned | Built with NDK r27c, 2026-12-09. arm64-v8a verified: demo autotest 79/79 on an Android 15 emulator (2026-12-12) and on a real Pixel 9, Android 17 (2026-12-22). armeabi-v7a and x86_64 have not been run. |
+| iOS (device arm64, simulator arm64 + x86_64) | `iOSSourceFromMac/GMuWebSockets.xcframework` (static, kqueue) | Built with Xcode on the Mac, 2026-12-09. Verified on a real iPhone 13: demo autotest 79/79. |
 
 The built libraries for every platform above are in the extension folder. Rebuild them as below after changing
 the native code.
