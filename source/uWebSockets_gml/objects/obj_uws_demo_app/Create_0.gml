@@ -28,6 +28,12 @@ global.uws_autotest_log = function(_line)
     file_text_close(_f);
 };
 if (autotest && file_exists(game_save_id + "gmuws_autotest_log.txt")) file_delete(game_save_id + "gmuws_autotest_log.txt");
+// Speed test (UWS_BENCH=1 or -uws_bench): goes straight to the speed test page, which quits when it is done
+bench_group = environment_get_variable("UWS_BENCH");   // "a-uws", "b-gm"...: one group of the speed test
+bench = bench_group != "";
+if (bench_group == "1") bench_group = "";
+for (var _i = 1; _i <= parameter_count(); _i++) if (parameter_string(_i) == "-uws_bench") bench = true;
+if (bench) { autotest = false; room_goto(rm_uws_bench); }
 global.uws_autotest = autotest;
 if (autotest) global.uws_autotest_log("start " + uws_get_version() + " os=" + string(os_type));
 

@@ -14,6 +14,20 @@ services.
 - **No TLS:** `wss://` and HTTPS are not supported (the build has no OpenSSL). Put the server behind a TLS proxy
   (nginx, Caddy, a Kubernetes ingress) for `wss://`.
 
+## When to use it
+
+**A good choice for:**
+
+- Game servers that many players join at once: in our test on Windows all 100 got in, and none with GameMaker's own server.
+- Lots of small messages: it took about 47,000 a second from one client on our Windows PC.
+- A small web server inside your game, for status pages or requests, on the same port.
+
+**Better with something else:**
+
+- A few friends in one game: GameMaker's own WebSocket server is built in, and a message there and back took 1.9 ms with both.
+- Browser games and safe wss:// links: it has no web version, and wss:// needs another program in front of the server.
+- 1,000 clients inside one test game on Windows: our test never finished there with either server, so test big servers on Linux.
+
 ## How it works
 
 - All networking runs on one background thread (the uSockets event loop). GML calls never block on the network: they
@@ -113,6 +127,44 @@ Things to know:
 
 The built libraries for every platform above are in the extension folder. Rebuild them as below after changing
 the native code.
+
+## Speed
+
+Measured 2026-12-26 on one computer over 127.0.0.1 with pretend clients (GMuWebSockets clients in the same game), so
+the clients' own work is in both columns. "GameMaker" is its built-in WebSocket server
+(`network_create_server_raw(network_socket_ws, ...)`) doing the same job. VM builds (not YYC); the median of several
+rounds after warm-up. Windows PC: runtime 2024.14.4. Linux: an Ubuntu 24.04 virtual machine on that PC.
+
+| Case | GMuWebSockets | GameMaker |
+|---|---|---|
+| Round trip, 1 client (Windows PC) | 1.9 ms | 1.9 ms |
+| Messages a second from 1 client (Windows PC) | 47,606 | no result |
+| Messages a second from 1 client (Linux VM) | 30,631 | 5% arrived in 15 s |
+| 100 clients connect at once (Windows PC) | 100 of 100 in | 0 of 100 in |
+| Send to 100 clients (Windows PC) | 7.0 ms | 3.6 ms |
+| Connect 1,000 clients, 25 a frame (Linux VM) | 1.1 s | 359 of 1,000 in 30 s |
+| Send to 1,000 clients (Linux VM) | 75 ms | 45 ms, to 359 only |
+
+Lower is better for times, higher for messages a second.
+
+- Both servers hand their events to GML once per frame, so a round trip is about two frames. The test turns vsync off
+  and asks for 1,000 frames a second; on the Linux VM frames stayed near 60 a second, so its round trip is 36-37 ms
+  for both servers.
+- Sending to 100 clients takes GameMaker 1.9 ms of game time (one `network_send_raw` per client) against 0.02 ms for
+  `uws_server_broadcast`, which sends on the network thread. The delivery time above is longer for GMuWebSockets on
+  the Windows PC; part of it is the next frame, when the clients' events arrive.
+- Both columns use GMuWebSockets clients inside the same game. The game stopped twice during GameMaker's runs,
+  and the cause is not known: GameMaker's server or those clients.
+- GameMaker's server accepted only part of the clients that connected quickly and lost or stalled on a burst of
+  20,000 messages of 64 bytes. With `max_client` 1,024 or more the Windows runner closed the game.
+- **Limit: 1,000 clients inside one game on Windows never finished, with either server; the cause is not known.**
+  The game hung after 25 clients (the test or GMuWebSockets' clients on Windows). The Linux rows stand in for it.
+- On Linux a test with 1,000 clients and 1,000 server connections in one game needs `ulimit -n 8192` (the usual limit
+  is 1,024 open files).
+
+To repeat it: the demo's **Speed test** page, or `UWS_BENCH=1` (everything) or `UWS_BENCH=<group>-<uws|gm>` (one
+group, groups a-e, see `obj_uws_demo_bench`) in the environment, which runs it and quits. Results go to
+`gmuws_bench.txt` in the save folder. `tools/windowspc/uws_bench.ps1` runs each group in a fresh game.
 
 ## Building
 

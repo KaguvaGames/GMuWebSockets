@@ -35,6 +35,7 @@
     {"id":{"name":"obj_uws_demo_http","path":"objects/obj_uws_demo_http/obj_uws_demo_http.yy",},},
     {"id":{"name":"obj_uws_demo_menu","path":"objects/obj_uws_demo_menu/obj_uws_demo_menu.yy",},},
     {"id":{"name":"obj_uws_demo_pubsub","path":"objects/obj_uws_demo_pubsub/obj_uws_demo_pubsub.yy",},},
+    {"id":{"name":"obj_uws_demo_bench","path":"objects/obj_uws_demo_bench/obj_uws_demo_bench.yy",},},
     {"id":{"name":"obj_uws_demo_server","path":"objects/obj_uws_demo_server/obj_uws_demo_server.yy",},},
     {"id":{"name":"rm_uws_menu","path":"rooms/rm_uws_menu/rm_uws_menu.yy",},},
     {"id":{"name":"rm_uws_echo","path":"rooms/rm_uws_echo/rm_uws_echo.yy",},},
@@ -42,6 +43,7 @@
     {"id":{"name":"rm_uws_pubsub","path":"rooms/rm_uws_pubsub/rm_uws_pubsub.yy",},},
     {"id":{"name":"rm_uws_http","path":"rooms/rm_uws_http/rm_uws_http.yy",},},
     {"id":{"name":"rm_uws_errors","path":"rooms/rm_uws_errors/rm_uws_errors.yy",},},
+    {"id":{"name":"rm_uws_bench","path":"rooms/rm_uws_bench/rm_uws_bench.yy",},},
     {"id":{"name":"scr_uws_demo","path":"scripts/scr_uws_demo/scr_uws_demo.yy",},},
   ],
   "resourceType":"GMProject",
@@ -53,6 +55,7 @@
     {"roomId":{"name":"rm_uws_pubsub","path":"rooms/rm_uws_pubsub/rm_uws_pubsub.yy",},},
     {"roomId":{"name":"rm_uws_http","path":"rooms/rm_uws_http/rm_uws_http.yy",},},
     {"roomId":{"name":"rm_uws_errors","path":"rooms/rm_uws_errors/rm_uws_errors.yy",},},
+    {"roomId":{"name":"rm_uws_bench","path":"rooms/rm_uws_bench/rm_uws_bench.yy",},},
   ],
   "templateType":"game",
   "TextureGroups":[
