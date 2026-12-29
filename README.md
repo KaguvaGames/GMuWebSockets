@@ -213,11 +213,11 @@ task on a Windows machine), `tools/mac/run_autotest.sh` (build the dylib, Igor m
 
 ## Support
 
-GMuWebSockets is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+GMuWebSockets is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
 
 ## Licenses
 
-- GMuWebSockets: free to use, also in games you sell. Your game's credits must say "Uses GMuWebSockets by Kaguva Games". See [LICENSE](LICENSE).
+- GMuWebSockets: free to use, also in games you sell. Your game's credits must say "Uses GMuWebSockets by Kaguva". See [LICENSE](LICENSE).
 - uWebSockets and uSockets: Apache License 2.0 (`third_party/uWebSockets/LICENSE`, `third_party/uSockets/LICENSE`).
 - libuv: MIT (`third_party/libuv/LICENSE`).
