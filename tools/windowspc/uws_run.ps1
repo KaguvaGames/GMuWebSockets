@@ -1,7 +1,7 @@
 # GMuWebSockets demo: build with Igor and run the autotest (UWS_AUTOTEST=1). Runs inside the desktop session (uws_task.ps1).
+param([string]$Work = "$env:TEMP\gmuwebsockets")
 $ErrorActionPreference = 'Continue'
-$proj = 'C:\gmx\uws\GMuWebSockets\source\uWebSockets_gml\uWebSockets.yyp'
-$work = 'C:\gmx\uws\work'
+$proj = "$PSScriptRoot\..\..\source\uWebSockets_gml\uWebSockets.yyp"
 $out = "$work\out"
 New-Item -ItemType Directory -Force $work, $out | Out-Null
 Get-ChildItem $out -File | Remove-Item -Force
